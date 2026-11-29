@@ -1,0 +1,46 @@
+name: Build & Test macOS App
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  build-macos:
+    name: macOS Universal Build (.app & .dmg)
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Swift & Xcode version
+        run: |
+          swift --version
+          xcodebuild -version
+
+      - name: Run unit tests on macOS
+        run: swift test -v
+
+      - name: Build Universal macOS App Bundle (arm64 + x86_64)
+        run: |
+          chmod +x scripts/build_app.sh scripts/create_dmg.sh
+          ./scripts/build_app.sh --universal
+
+      - name: Verify binary architectures & run live Mach/Swap diagnostic smoke test
+        run: |
+          file dist/me_mo_raze.app/Contents/MacOS/me_mo_raze
+          ./dist/me_mo_raze.app/Contents/MacOS/me_mo_raze --dump-json
+
+      - name: Package .dmg and .zip
+        run: |
+          ./scripts/create_dmg.sh
+          ditto -c -k --keepParent dist/me_mo_raze.app dist/me_mo_raze-macOS.app.zip
+
+      - name: Upload macOS .dmg and .app.zip artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: me_mo_raze-macOS-Universal
+          path: |
+            dist/me_mo_raze-macOS.dmg
+            dist/me_mo_raze-macOS.app.zip
